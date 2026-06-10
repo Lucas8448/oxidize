@@ -8,6 +8,7 @@ pub mod entity;
 pub mod block;
 pub mod chunk;
 pub mod world;
+pub mod terrain;
 pub mod shader_sources;
 pub mod constants;
 pub mod texture;

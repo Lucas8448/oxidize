@@ -65,13 +65,25 @@ impl Engine {
         let mut first_mouse = true;
         let mut last_x = 0.0f64;
         let mut last_y = 0.0f64;
+        let mut fps_timer = Instant::now();
+        let mut fps_frames: u32 = 0;
 
-    while !self.window.should_close() && !self.should_close {
+        while !self.window.should_close() && !self.should_close {
             let now = Instant::now();
             let dt = (now - last_frame).as_secs_f32();
             last_frame = now;
             self.time += dt;
             self.frame += 1;
+
+            // FPS counter in the window title, updated once per second
+            fps_frames += 1;
+            let elapsed = fps_timer.elapsed().as_secs_f32();
+            if elapsed >= 1.0 {
+                let fps = fps_frames as f32 / elapsed;
+                self.window.set_title(&format!("Oxidize — {:.0} FPS", fps));
+                fps_timer = Instant::now();
+                fps_frames = 0;
+            }
 
             self.update_input_begin();
             self.process_input(dt);

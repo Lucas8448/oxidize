@@ -1,7 +1,14 @@
 use gl::types::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ptr;
 
-pub struct ShaderProgram { pub id: u32 }
+pub struct ShaderProgram {
+    pub id: u32,
+    // Uniform locations are looked up once and cached. The old code did a
+    // CString allocation + glGetUniformLocation per uniform per draw call.
+    locations: RefCell<HashMap<&'static str, GLint>>,
+}
 
 impl ShaderProgram {
     pub unsafe fn from_source(vertex_src: &str, fragment_src: &str) -> Result<Self, String> {
@@ -23,28 +30,44 @@ impl ShaderProgram {
             buf.truncate(buf.iter().position(|&c| c == 0).unwrap_or(buf.len()));
             return Err(String::from_utf8_lossy(&buf).to_string());
         }
-        Ok(Self { id: program })
+        Ok(Self { id: program, locations: RefCell::new(HashMap::new()) })
     }
-    pub unsafe fn use_program(&self) { gl::UseProgram(self.id); }
-    pub unsafe fn set_mat4(&self, name: &str, mat: &glam::Mat4) {
+
+    pub unsafe fn use_program(&self) {
+        gl::UseProgram(self.id);
+    }
+
+    unsafe fn location(&self, name: &'static str) -> GLint {
+        if let Some(&loc) = self.locations.borrow().get(name) {
+            return loc;
+        }
         let cname = std::ffi::CString::new(name).unwrap();
         let loc = gl::GetUniformLocation(self.id, cname.as_ptr());
-        gl::UniformMatrix4fv(loc, 1, gl::FALSE, mat.to_cols_array().as_ptr());
+        self.locations.borrow_mut().insert(name, loc);
+        loc
     }
-    pub unsafe fn set_vec3(&self, name: &str, v: &glam::Vec3) {
-        let cname = std::ffi::CString::new(name).unwrap();
-        let loc = gl::GetUniformLocation(self.id, cname.as_ptr());
-        gl::Uniform3f(loc, v.x, v.y, v.z);
+
+    pub unsafe fn set_mat4(&self, name: &'static str, mat: &glam::Mat4) {
+        gl::UniformMatrix4fv(self.location(name), 1, gl::FALSE, mat.to_cols_array().as_ptr());
     }
-    pub unsafe fn set_int(&self, name: &str, value: i32) {
-        let cname = std::ffi::CString::new(name).unwrap();
-        let loc = gl::GetUniformLocation(self.id, cname.as_ptr());
-        gl::Uniform1i(loc, value);
+
+    pub unsafe fn set_vec3(&self, name: &'static str, v: &glam::Vec3) {
+        gl::Uniform3f(self.location(name), v.x, v.y, v.z);
+    }
+
+    pub unsafe fn set_vec2(&self, name: &'static str, x: f32, y: f32) {
+        gl::Uniform2f(self.location(name), x, y);
+    }
+
+    pub unsafe fn set_int(&self, name: &'static str, value: i32) {
+        gl::Uniform1i(self.location(name), value);
     }
 }
 
 impl Drop for ShaderProgram {
-    fn drop(&mut self) { unsafe { gl::DeleteProgram(self.id); } }
+    fn drop(&mut self) {
+        unsafe { gl::DeleteProgram(self.id); }
+    }
 }
 
 unsafe fn compile_shader(src: &str, ty: GLenum) -> Result<u32, String> {

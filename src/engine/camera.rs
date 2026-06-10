@@ -40,7 +40,7 @@ impl Frustum {
 impl Camera {
     pub fn new(aspect: f32) -> Self {
         Self {
-            position: Vec3::new(0.0, 45.0, 0.0),
+            position: Vec3::new(0.0, 100.0, 0.0),
             yaw: -90.0f32.to_radians(),
             pitch: 0.0,
             fov_y: CAMERA_FOV_Y_DEGREES.to_radians(),

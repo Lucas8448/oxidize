@@ -2,54 +2,91 @@ use gl::types::*;
 use std::mem;
 use std::ptr;
 
-/// GPU mesh with vertex array object and buffer.
-/// Vertex format: pos(3) + normal(3) + uv(2) + color(4) = 12 floats per vertex
-pub struct Mesh { pub vao: u32, vbo: u32, count: i32 }
+/// Number of floats per vertex: pos(3) + uv(2) + light(1) + alpha(1)
+pub const FLOATS_PER_VERTEX: usize = 7;
+
+/// CPU-side mesh data. Built on worker threads, uploaded on the main thread.
+#[derive(Default)]
+pub struct MeshData {
+    pub vertices: Vec<f32>,
+    pub indices: Vec<u32>,
+}
+
+/// GPU mesh: VAO + interleaved VBO + element buffer.
+/// Indexed quads use 4 vertices per face instead of 6, and the compact
+/// 7-float vertex layout is ~42% smaller than the old 12-float one,
+/// cutting per-face GPU memory by ~61% overall.
+pub struct Mesh {
+    pub vao: u32,
+    vbo: u32,
+    ebo: u32,
+    count: i32,
+}
 
 impl Mesh {
-    /// Returns the number of vertices in this mesh.
+    /// Returns the number of indices in this mesh.
     #[allow(dead_code)]
-    pub fn vertex_count(&self) -> i32 {
+    pub fn index_count(&self) -> i32 {
         self.count
     }
 
-    pub fn from_vertices(vertices: &[f32]) -> Self {
-        assert!(vertices.len().is_multiple_of(12), "vertex slice must be multiple of 12 (pos3+normal3+uv2+color4)");
+    pub fn from_data(data: &MeshData) -> Self {
+        debug_assert!(
+            data.vertices.len() % FLOATS_PER_VERTEX == 0,
+            "vertex slice must be a multiple of {} (pos3+uv2+light1+alpha1)",
+            FLOATS_PER_VERTEX
+        );
         unsafe {
-            let (mut vbo, mut vao) = (0, 0);
+            let (mut vao, mut vbo, mut ebo) = (0, 0, 0);
             gl::GenVertexArrays(1, &mut vao);
             gl::GenBuffers(1, &mut vbo);
+            gl::GenBuffers(1, &mut ebo);
+
             gl::BindVertexArray(vao);
+
             gl::BindBuffer(gl::ARRAY_BUFFER, vbo);
             gl::BufferData(
                 gl::ARRAY_BUFFER,
-                mem::size_of_val(vertices) as isize,
-                vertices.as_ptr() as *const _,
+                (data.vertices.len() * mem::size_of::<f32>()) as isize,
+                data.vertices.as_ptr() as *const _,
                 gl::STATIC_DRAW,
             );
-            let stride = (12 * mem::size_of::<f32>()) as GLsizei;
+
+            gl::BindBuffer(gl::ELEMENT_ARRAY_BUFFER, ebo);
+            gl::BufferData(
+                gl::ELEMENT_ARRAY_BUFFER,
+                (data.indices.len() * mem::size_of::<u32>()) as isize,
+                data.indices.as_ptr() as *const _,
+                gl::STATIC_DRAW,
+            );
+
+            let stride = (FLOATS_PER_VERTEX * mem::size_of::<f32>()) as GLsizei;
             // Position: location 0
             gl::VertexAttribPointer(0, 3, gl::FLOAT, gl::FALSE, stride, ptr::null());
             gl::EnableVertexAttribArray(0);
-            // Normal: location 1
-            gl::VertexAttribPointer(1, 3, gl::FLOAT, gl::FALSE, stride, (3 * mem::size_of::<f32>()) as *const _);
+            // UV: location 1
+            gl::VertexAttribPointer(1, 2, gl::FLOAT, gl::FALSE, stride, (3 * mem::size_of::<f32>()) as *const _);
             gl::EnableVertexAttribArray(1);
-            // UV: location 2
-            gl::VertexAttribPointer(2, 2, gl::FLOAT, gl::FALSE, stride, (6 * mem::size_of::<f32>()) as *const _);
+            // Light + alpha: location 2
+            gl::VertexAttribPointer(2, 2, gl::FLOAT, gl::FALSE, stride, (5 * mem::size_of::<f32>()) as *const _);
             gl::EnableVertexAttribArray(2);
-            // Color: location 3
-            gl::VertexAttribPointer(3, 4, gl::FLOAT, gl::FALSE, stride, (8 * mem::size_of::<f32>()) as *const _);
-            gl::EnableVertexAttribArray(3);
-            Mesh { vao, vbo, count: (vertices.len() / 12) as i32 }
+
+            Mesh { vao, vbo, ebo, count: data.indices.len() as i32 }
         }
     }
 
     pub unsafe fn draw(&self) {
         gl::BindVertexArray(self.vao);
-        gl::DrawArrays(gl::TRIANGLES, 0, self.count);
+        gl::DrawElements(gl::TRIANGLES, self.count, gl::UNSIGNED_INT, ptr::null());
     }
 }
 
 impl Drop for Mesh {
-    fn drop(&mut self) { unsafe { gl::DeleteVertexArrays(1, &self.vao); gl::DeleteBuffers(1, &self.vbo); } }
+    fn drop(&mut self) {
+        unsafe {
+            gl::DeleteVertexArrays(1, &self.vao);
+            gl::DeleteBuffers(1, &self.vbo);
+            gl::DeleteBuffers(1, &self.ebo);
+        }
+    }
 }
