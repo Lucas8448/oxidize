@@ -1,0 +1,16 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  cargo-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install OpenGL/GLFW dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake libglfw3-dev libgl1-mesa-dev
+      - name: Check
+        run: cargo check --locked

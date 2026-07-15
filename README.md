@@ -1,29 +1,31 @@
-# 🧱 Oxidize
+# Oxidize
 
-Oxidize is a personal project where I’m building a **Minecraft-like sandbox game** from the ground up in [Rust](https://www.rust-lang.org/).  
-The goal isn’t to create a full game clone — it’s to explore and experiment with **performance-oriented techniques**, modern rendering strategies, and low-level optimizations in a complex, interactive world.
+Oxidize is a real-time voxel rendering and terrain-performance study written in Rust with OpenGL/GLFW. It is a custom engine prototype, not a game-engine wrapper: chunk streaming, terrain generation, meshing, culling, and rendering are built directly in the repo.
 
----
+## Current status
 
-## 🌍 Project Goals
+- Infinite horizontal chunk streaming around a first-person fly camera
+- 32^3 voxel chunks with worker-thread terrain generation and Rayon mesh rebuilds
+- Procedural terrain with biomes, oceans, caves, trees, water, ice, and block-specific textures
+- Padded chunk snapshots for neighbor-aware face culling and ambient occlusion
+- Opaque and transparent render passes with frustum culling, distance sorting, fog, and an FPS title-bar counter
 
-- 🧠 **Learn & Experiment**  
-  This project is a playground for testing ideas, learning how voxel engines work, and improving my understanding of performance-critical systems in Rust.
+## Controls
 
-- ⚡ **Optimize Everything**  
-  From chunk generation to rendering pipelines, the focus is on squeezing out every bit of efficiency. I want to explore different data structures, caching strategies, memory layouts, and rendering methods.
+| Input | Action |
+| --- | --- |
+| Mouse | Look |
+| W/A/S/D | Move |
+| Space / Left Ctrl | Move up / down |
+| Left Shift | Sprint |
+| Esc | Quit |
 
-- 🧱 **Build It Myself**  
-  Rather than relying on existing game engines, this is about understanding how the core systems behind voxel games actually work — terrain generation, mesh building, chunk updates, and world simulation.
+## Run
 
----
+```sh
+cargo run --release
+```
 
-## 🚀 Long-Term Vision
+## Next work
 
-This isn’t meant to become a commercial game — it’s an evolving **learning project**. Over time, I plan to:
-
-- Implement different world generation and rendering techniques  
-- Profile and optimize bottlenecks  
-- Experiment with parallelism
-
----
+See [ROADMAP.md](ROADMAP.md) for the path from renderer prototype to playable voxel sandbox.
